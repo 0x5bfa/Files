@@ -139,6 +139,7 @@
         <PackageReference Include="SharpZipLib" />
         <PackageReference Include="System.Drawing.Common" />
         <PackageReference Include="Microsoft.WindowsAppSDK" />
+        <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" VersionOverride="1.7.261201100" PrivateAssets="all" />
         <PackageReference Include="Microsoft.Graphics.Win2D" />
         <PackageReference Include="TagLibSharp" />
         <PackageReference Include="UTF.Unknown" />
@@ -196,7 +197,8 @@
 
         <ItemGroup>
             <_FilesAppServerPackageFile Include="$(FilesAppServerPublishDir)**\*" Exclude="$(FilesAppServerPublishDir)**\*.winmd;$(FilesAppServerPublishDir)**\*.pdb" />
-            <AppxPackagePayload Include="@(_FilesAppServerPackageFile)" TargetPath="Files.App.Server\%(RecursiveDir)%(Filename)%(Extension)" />
+            <AppxPackagePayload Include="@(_FilesAppServerPackageFile)" OutputGroup="FilesAppServer" TargetPath="Files.App.Server\%(RecursiveDir)%(Filename)%(Extension)" />
+            <AppxUploadPackagePayload Condition="'$(BuildAppxUploadPackageForUap)' == 'true'" Include="@(_FilesAppServerPackageFile)" OutputGroup="FilesAppServer" TargetPath="Files.App.Server\%(RecursiveDir)%(Filename)%(Extension)" />
         </ItemGroup>
     </Target>
 </Project>
