@@ -181,6 +181,20 @@
         <AdditionalFiles Include="Strings\en-US\Resources.resw" />
     </ItemGroup>
 
+    <!-- VCLibs are distributed alongside the sideload bundle, outside the app package. -->
+    <Target Name="IncludeSideloadVCLibs" BeforeTargets="_CreateTestLayout" Condition="'$(GenerateAppInstallerFile)' == 'true'">
+        <PropertyGroup>
+            <_ExtensionSdks>$(MSBuildProgramFiles32)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs</_ExtensionSdks>
+        </PropertyGroup>
+        <ItemGroup>
+            <_VCLibs Include="$(_ExtensionSdks)\Microsoft.VCLibs\14.0\Appx\Retail\%(AppxBundlePlatform.Identity)\Microsoft.VCLibs.%(AppxBundlePlatform.Identity).14.00.appx"
+                     Name="Microsoft.VCLibs.140.00" Architecture="%(AppxBundlePlatform.Identity)" />
+            <_VCLibs Include="$(_ExtensionSdks)\Microsoft.VCLibs.Desktop\14.0\Appx\Retail\%(AppxBundlePlatform.Identity)\Microsoft.VCLibs.%(AppxBundlePlatform.Identity).14.00.Desktop.appx"
+                     Name="Microsoft.VCLibs.140.00.UWPDesktop" Architecture="%(AppxBundlePlatform.Identity)" />
+            <FrameworkSdkPackage Include="@(_VCLibs)" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+        </ItemGroup>
+    </Target>
+
     <!-- Files.App.Server is an out-of-process COM server, not a project reference.
          Build it before we resolve assemblies so its .winmd is available for CsWinRT. -->
     <Target Name="BuildFilesAppServer" BeforeTargets="ResolveAssemblyReferences">

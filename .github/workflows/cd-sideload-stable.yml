@@ -7,9 +7,7 @@
 # Workflow:
 #  1. Configure manifest, logo and secrets
 #  2. Restore, build and package Files
-#  3. Publish the appinstaller to files.community
-#  4. Sign the package
-#  5. Publish the package to Azure
+#  3. Sign the bundle and publish the installer and its dependencies to Cloudflare
 
 name: Files CD (Sideload Stable)
 
@@ -30,13 +28,15 @@ jobs:
       CONFIGURATION:              '${{ matrix.configuration }}'
       PLATFORM:                   '${{ matrix.platform }}'
       APPX_BUNDLE_PLATFORMS:      'x64|arm64'
+      # Keep PRI resource inputs on the same drive as the project.
+      NUGET_PACKAGES:             '${{ github.workspace }}\.nuget\packages'
       WORKING_DIR:                '${{ github.workspace }}' # D:\a\Files\Files\
       ARTIFACTS_STAGING_DIR:      '${{ github.workspace }}\artifacts'
       APPX_PACKAGE_DIR:           '${{ github.workspace }}\artifacts\AppxPackages\'
       APP_PROJECT_PATH:           'src\Files.App\Files.App.csproj'
       PACKAGE_MANIFEST_PATH:      'src\Files.App\Package.appxmanifest'
       LAUNCHER_PROJECT_PATH:      'src\Files.App.Launcher\Files.App.Launcher.vcxproj'
-      TEST_PROJECT_PATH:          'tests\Files.InteractionTests\Files.InteractionTests.csproj'
+      CDN_DIR:                    '${{ github.workspace }}\cdn\'
       APP_INSTALLER_SIDELOAD_URL: 'https://cdn.files.community/files/stable/'
 
     steps:
@@ -70,15 +70,17 @@ jobs:
         SECRET_GITHUB_OAUTH_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
         SECRET_LANGUAGE_MODEL_LAF_TOKEN: ${{ secrets.LAF_TOKEN_SIDELOAD_STABLE }}
 
+    # Clear the RID during restore so Satori resolves both AOT SDKs.
     - name: Restore Files
       shell: pwsh
       run: |
         msbuild $env:SOLUTION_NAME `
-        -t:Restore `
-        -p:Platform=$env:PLATFORM `
-        -p:Configuration=$env:CONFIGURATION `
-        -p:PublishReadyToRun=true `
-        -v:quiet
+          -t:Restore `
+          -p:RuntimeIdentifier= `
+          -p:Platform=$env:PLATFORM `
+          -p:Configuration=$env:CONFIGURATION `
+          -p:PublishReadyToRun=true `
+          -v:quiet
 
     - name: Restore NuGet Packages for Launcher Project
       shell: pwsh
@@ -124,25 +126,20 @@ jobs:
     - name: Build & package Files
       shell: pwsh
       run: |
-        $platforms = "$env:APPX_BUNDLE_PLATFORMS" -split '\|'
-        foreach ($plat in $platforms) {
-          Write-Host "Building for $plat..."
-          msbuild $env:SOLUTION_NAME `
-            -t:Restore `
-            -p:Platform=$plat `
-            -p:Configuration=$env:CONFIGURATION `
-            -p:PublishReadyToRun=true `
-            -v:quiet
-          msbuild "$env:APP_PROJECT_PATH" `
-            -t:Build `
-            -p:Platform=$plat `
-            -p:Configuration=$env:CONFIGURATION `
-            -p:AppxPackageDir="$env:APPX_PACKAGE_DIR" `
-            -p:AppxBundle=Never `
-            -p:GenerateAppxPackageOnBuild=true `
-            -p:UapAppxPackageBuildMode=Sideload `
-            -v:quiet
-        }
+        msbuild "$env:APP_PROJECT_PATH" `
+          -t:Build `
+          -p:Platform=$env:PLATFORM `
+          -p:Configuration=$env:CONFIGURATION `
+          -p:AppxPackageDir="$env:APPX_PACKAGE_DIR" `
+          -p:AppxBundle=Always `
+          -p:AppxBundlePlatforms="$env:APPX_BUNDLE_PLATFORMS" `
+          -p:AppxProjectNameOverride=Files.Package `
+          -p:GenerateAppxPackageOnBuild=true `
+          -p:AppxPackageSigningEnabled=false `
+          -p:UapAppxPackageBuildMode=Sideload `
+          -p:GenerateAppInstallerFile=true `
+          -p:AppInstallerUri="$env:APP_INSTALLER_SIDELOAD_URL" `
+          -v:quiet
       env:
         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
@@ -155,16 +152,6 @@ jobs:
         sentry-cli debug-files upload --org files-org --project files-app src\Files.App\bin src\Files.App\obj
       env:
         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-
-    - name: Create msixbundle and appinstaller
-      shell: pwsh
-      run: |
-        . './.github/scripts/Create-MsixBundle.ps1' `
-          -AppxPackageDir "$env:APPX_PACKAGE_DIR" `
-          -BundleName "Files.Package" `
-          -PackageManifestPath "$env:PACKAGE_MANIFEST_PATH" `
-          -AppInstallerUri "$env:APP_INSTALLER_SIDELOAD_URL" `
-          -BuildMode "Sideload"
 
     - name: Remove empty files from the packages
       shell: bash
@@ -196,6 +183,22 @@ jobs:
       shell: pwsh
       run: Move-Item NuGet.Config.bak NuGet.Config
 
+    - name: Stage the installer and its referenced files for the CDN
+      shell: pwsh
+      run: |
+        $baseUri = [uri]$env:APP_INSTALLER_SIDELOAD_URL
+        $installer = Join-Path $env:APPX_PACKAGE_DIR 'Files.Package.appinstaller'
+        [xml]$manifest = Get-Content -LiteralPath $installer -Raw
+        foreach ($item in $manifest.SelectNodes('//*[@Uri]')) {
+          $uri = [uri]$item.Uri
+          if (-not $baseUri.IsBaseOf($uri)) { throw "Unexpected installer URL $uri" }
+          $relative = $baseUri.MakeRelativeUri($uri).ToString()
+          $source = Join-Path $env:APPX_PACKAGE_DIR $relative
+          $target = Join-Path $env:CDN_DIR $relative
+          New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
+          Copy-Item -LiteralPath $source -Destination $target
+        }
+
     - name: Upload packages to Cloudflare
       uses: ryand56/r2-upload-action@latest
       with:
@@ -203,7 +206,7 @@ jobs:
         r2-access-key-id: ${{ secrets.R2_ACCESS_KEY_ID }}
         r2-secret-access-key: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         r2-bucket: ${{ secrets.R2_BUCKET }}
-        source-dir: ${{ env.APPX_PACKAGE_DIR }}
+        source-dir: ${{ env.CDN_DIR }}
         destination-dir: ./files/stable
 
     - name: Upload the packages to GitHub Actions
