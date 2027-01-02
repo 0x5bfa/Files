@@ -19,7 +19,8 @@ namespace Files.App.Controls
 		[GeneratedDependencyProperty(DefaultValue = 360.0d)]
 		public partial double MaxAngle { get; set; }
 
-		[GeneratedDependencyProperty(DefaultValue = 0.0d)]
+		/// <summary>Gets or sets the start of the arc. NaN follows MinAngle.</summary>
+		[GeneratedDependencyProperty(DefaultValue = double.NaN)]
 		public partial double StartAngle { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = 0.0d)]
@@ -49,58 +50,39 @@ namespace Files.App.Controls
 			UpdateRings();
 		}
 
-		partial void OnMinAngleChanged(double newValue)
+		partial void OnMinAnglePropertyChanged(DependencyPropertyChangedEventArgs e)
 		{
-			UpdateValues(Value, _oldValue, false, -1.0);
-			UpdateNormalizedAngles(newValue, MaxAngle);
+			UpdateValues();
 			UpdateRings();
 		}
 
-		partial void OnMaxAngleChanged(double newValue)
+		partial void OnMaxAnglePropertyChanged(DependencyPropertyChangedEventArgs e)
 		{
-			UpdateValues(Value, _oldValue, false, -1.0);
-			UpdateNormalizedAngles(MinAngle, newValue);
+			UpdateValues();
 			UpdateRings();
 		}
 
-		partial void OnStartAngleChanged(double newValue)
+		partial void OnStartAnglePropertyChanged(DependencyPropertyChangedEventArgs e)
 		{
-			UpdateValues(Value, _oldValue, false, -1.0);
-			UpdateNormalizedAngles(MinAngle, newValue);
-			ValidateStartAngle(newValue);
+			UpdateValues();
 			UpdateRings();
 		}
 
 		partial void OnPercentChanged(double newValue)
 		{
 			return; //Read-only
-
-			//Helpers.DoubleToPercentage(Value, Minimum, Maximum);
-
-			//double adjustedPercentage;
-
-			//if (newValue <= 0.0)
-			//	adjustedPercentage = 0.0;
-			//else if (newValue <= 100.0)
-			//	adjustedPercentage = 100.0;
-			//else
-			//	adjustedPercentage = newValue;
-
-			//UpdateValues(Value, _oldValue, true, adjustedPercentage);
-			//UpdateVisualState();
-			//UpdateRings();
 		}
 
 		partial void OnPercentCautionChanged(double newValue)
 		{
-			UpdateValues(Value, _oldValue, false, -1.0);
+			UpdateValues();
 			UpdateVisualState();
 			UpdateRings();
 		}
 
 		partial void OnPercentCriticalChanged(double newValue)
 		{
-			UpdateValues(Value, _oldValue, false, -1.0);
+			UpdateValues();
 			UpdateVisualState();
 			UpdateRings();
 		}
@@ -110,7 +92,7 @@ namespace Files.App.Controls
 		{
 			base.OnValueChanged(oldValue, newValue);
 
-			UpdateValues(newValue, oldValue, false, -1.0);
+			UpdateValues();
 			UpdateRings();
 		}
 
@@ -119,6 +101,7 @@ namespace Files.App.Controls
 		{
 			base.OnMinimumChanged(oldMinimum, newMinimum);
 
+			UpdateValues();
 			UpdateRings();
 		}
 
@@ -127,6 +110,7 @@ namespace Files.App.Controls
 		{
 			base.OnMaximumChanged(oldMaximum, newMaximum);
 
+			UpdateValues();
 			UpdateRings();
 		}
 	}

@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using Windows.Foundation;
 using WinRT;
 
 namespace Files.App.Controls
@@ -47,9 +46,6 @@ namespace Files.App.Controls
 		Border _valueBarBorder = null!;
 		Border _trackBarBorder = null!;
 
-		double _oldValue;
-		Size? _containerSize;
-		BarShapes _barShape;
 		double _gapWidth;
 		double _smallerHeight;
 
@@ -59,6 +55,8 @@ namespace Files.App.Controls
 		public StorageBar()
 		{
 			DefaultStyleKey = typeof(StorageBar);
+			SizeChanged += StorageBar_SizeChanged;
+			IsEnabledChanged += StorageBar_IsEnabledChanged;
 		}
 
 		// Methods
@@ -69,6 +67,9 @@ namespace Files.App.Controls
 		[DynamicWindowsRuntimeCast(typeof(Border))]
 		protected override void OnApplyTemplate()
 		{
+			if (_containerGrid != null)
+				_containerGrid.SizeChanged -= Container_SizeChanged;
+
 			base.OnApplyTemplate();
 
 			_containerGrid = GetTemplateChild(TemplatePartName_Container) as Grid
@@ -84,11 +85,8 @@ namespace Files.App.Controls
 			_trackBarBorder = GetTemplateChild(TemplatePartName_TrackBorder) as Border
 				?? throw new MissingFieldException($"Could not find {TemplatePartName_TrackBorder} in the given {nameof(StorageBar)}'s style.");
 
-			_barShape = BarShape;
-
-			SizeChanged += StorageBar_SizeChanged;
-			Unloaded += StorageBar_Unloaded;
-			IsEnabledChanged += StorageBar_IsEnabledChanged;
+			_containerGrid.SizeChanged += Container_SizeChanged;
+			UpdateValue();
 		}
 
 		// Methods
@@ -100,13 +98,9 @@ namespace Files.App.Controls
 			UpdateVisualState();
 		}
 
-		private void UpdateValue(double newValue, double oldValue, bool isPercent, double newPercent)
+		private void UpdateValue()
 		{
-			_oldValue = oldValue;
-
-			var adjustedValue = isPercent ? StorageControlsHelpers.PercentageToValue(newPercent, Minimum, Maximum) : newValue;
-			Percent = StorageControlsHelpers.DoubleToPercentage(adjustedValue, Minimum, Maximum);
-
+			Percent = StorageControlsHelpers.DoubleToPercentage(Value, Minimum, Maximum);
 			UpdateControl();
 		}
 
@@ -121,12 +115,12 @@ namespace Files.App.Controls
 				_valueBarBorder.Height = ValueBarHeight;
 				_trackBarBorder.Height = TrackBarHeight;
 
-				if (_barShape is BarShapes.Round)
+				if (BarShape is BarShapes.Round)
 				{
 					_valueBarBorder.CornerRadius = new(ValueBarHeight / 2);
 					_trackBarBorder.CornerRadius = new(TrackBarHeight / 2);
 				}
-				else if (_barShape is BarShapes.Soft)
+				else if (BarShape is BarShapes.Soft)
 				{
 					_valueBarBorder.CornerRadius = new(ValueBarHeight / 4);
 					_trackBarBorder.CornerRadius = new(TrackBarHeight / 4);
@@ -149,10 +143,9 @@ namespace Files.App.Controls
 		{
 			if (_gapColumn != null && _valueColumn != null && _trackColumn != null && _valueBarBorder != null && _trackBarBorder != null)
 			{
-				if (_containerSize is not Size containerSize)
-					return;
+				var containerWidth = _containerGrid.ActualWidth;
 
-				if (containerSize.Width > TrackBarHeight || containerSize.Width > ValueBarHeight)
+				if (containerWidth > TrackBarHeight || containerWidth > ValueBarHeight)
 				{
 					double valuePercent = StorageControlsHelpers.DoubleToPercentage(Value, Minimum, Maximum);
 					double minPercent = StorageControlsHelpers.DoubleToPercentage(Minimum, Minimum, Maximum);
@@ -197,8 +190,8 @@ namespace Files.App.Controls
 						var trackBarHeight = TrackBarHeight;
 						var gapWidth = _gapWidth;
 
-						_valueColumn.MaxWidth = containerSize.Width;
-						_trackColumn.MaxWidth = containerSize.Width;
+						_valueColumn.MaxWidth = containerWidth;
+						_trackColumn.MaxWidth = containerWidth;
 
 						var valueLarger = valueBarHeight > trackBarHeight;
 
@@ -330,14 +323,6 @@ namespace Files.App.Controls
 			}
 		}
 
-		private void UpdateContainer(Size newSize)
-		{
-			double containerWidth = newSize.Width - (Padding.Left + Padding.Right);
-			double containerHeight = newSize.Height - (Padding.Top + Padding.Bottom);
-
-			_containerSize = new(containerWidth, containerHeight);
-		}
-
 		private void UpdateVisualState()
 		{
 			VisualStateManager.GoToState(
@@ -359,32 +344,21 @@ namespace Files.App.Controls
 			UpdateControl();
 		}
 
+		private void Container_SizeChanged(object sender, SizeChangedEventArgs e)
+		{
+			UpdateColumnWidths();
+		}
+
 		private void StorageBar_SizeChanged(object sender, SizeChangedEventArgs e)
 		{
-			Size minSize;
-
 			if (DesiredSize.Width < MinWidth || DesiredSize.Height < MinHeight ||
 				e.NewSize.Width < MinWidth || e.NewSize.Height < MinHeight)
 			{
 				Width = MinWidth;
 				Height = MinHeight;
-
-				minSize = new Size(MinWidth, MinHeight);
-			}
-			else
-			{
-				minSize = e.NewSize;
 			}
 
-			UpdateContainer(minSize);
 			UpdateControl();
-		}
-
-		private void StorageBar_Unloaded(object sender, RoutedEventArgs e)
-		{
-			SizeChanged -= StorageBar_SizeChanged;
-			Unloaded -= StorageBar_Unloaded;
-			IsEnabledChanged -= StorageBar_IsEnabledChanged;
 		}
 	}
 }
