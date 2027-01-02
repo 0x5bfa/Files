@@ -2,7 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>$(TargetFrameworkVersion)</TargetFramework>
+        <TargetFramework>$(WindowsTargetFramework)</TargetFramework>
+        <FilesTestLanguage Condition="'$(FilesTestLanguage)' == ''">en-US</FilesTestLanguage>
         <IsPackable>false</IsPackable>
         <Configurations>Debug;Release</Configurations>
         <Platforms>x86;x64;arm64</Platforms>
@@ -12,7 +13,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Appium.WebDriver" />
+        <None Include="..\..\src\Files.App\Strings\$(FilesTestLanguage)\Resources.resw" Link="Resources.resw" CopyToOutputDirectory="Always" />
+        <PackageReference Include="FlaUI.UIA3" />
         <PackageReference Include="Axe.Windows" />
         <PackageReference Include="MSTest.TestAdapter" />
         <PackageReference Include="MSTest.TestFramework" />

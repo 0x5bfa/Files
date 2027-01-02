@@ -3,11 +3,10 @@
 
 using Axe.Windows.Automation;
 using Axe.Windows.Core.Enums;
+using FlaUI.Core.Tools;
 using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
-using System.Threading;
 
 namespace Files.InteractionTests.Helper
 {
@@ -15,30 +14,31 @@ namespace Files.InteractionTests.Helper
 	{
 		public static IScanner AccessibilityScanner;
 
-		internal static void InitializeAxe()
+		internal static void InitializeAxe(int processId)
 		{
-			var processes = Process.GetProcessesByName("Files");
-			Assert.IsTrue(processes.Length > 0);
-
-			var config = Config.Builder.ForProcessId(processes[0].Id).Build();
+			var config = Config.Builder.ForProcessId(processId).Build();
 
 			AccessibilityScanner = ScannerFactory.CreateScanner(config);
 		}
 
 		public static void AssertNoAccessibilityErrors()
 		{
-			ScanResult[] Scan() => AccessibilityScanner.Scan(null).WindowScanOutputs.SelectMany(output => output.Errors).Where(error =>
+			// UIA elements can disappear while Axe computes their bounds during a transition.
+			ScanResult[] Scan() => Retry.WhileException(() => AccessibilityScanner.Scan(null),
+				TimeSpan.FromSeconds(2), throwOnTimeout: true).Result.WindowScanOutputs.SelectMany(output => output.Errors).Where(error =>
 				error.Rule.ID != RuleId.BoundingRectangleNotNull &&
 				!error.Rule.Description.Contains("BoundingRectangle must not obscure its container element.", StringComparison.Ordinal)).ToArray();
 
 			var errors = Scan();
 
-			// A too-small element may be the sidebar scroll arrow mid-animation; let it settle and rescan so only a
-			// persistently undersized (or focusable) element fails, instead of suppressing every small element.
+			// Let transient size violations settle without hiding persistent failures.
 			if (errors.Any(error => error.Rule.ID == RuleId.BoundingRectangleSizeReasonable))
 			{
-				Thread.Sleep(300);
-				errors = Scan();
+				Retry.WhileTrue(() =>
+				{
+					errors = Scan();
+					return errors.Any(error => error.Rule.ID == RuleId.BoundingRectangleSizeReasonable);
+				}, TimeSpan.FromSeconds(2), throwOnTimeout: false);
 			}
 
 			if (errors.Length != 0)

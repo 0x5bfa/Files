@@ -1,11 +1,10 @@
 // Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
+using FlaUI.Core.Tools;
 using System;
 using System.IO;
-using System.Threading;
 using Windows.Win32;
-using Windows.Win32.Foundation;
 
 namespace Files.InteractionTests.Tests
 {
@@ -23,7 +22,7 @@ namespace Files.InteractionTests.Tests
 				return;
 
 			// Leave the folder before deleting it so the file area is not left on a dead path
-			TestHelper.InvokeButtonById("Home");
+			TestHelper.InvokeButtonById(TestHelper.Label("Home"));
 
 			try
 			{
@@ -50,7 +49,7 @@ namespace Files.InteractionTests.Tests
 			TestHelper.InvokeButtonByName(fileName);
 			TestHelper.InvokeButtonById("InnerNavigationToolbarShareButton");
 
-			Assert.IsTrue(TryCloseShareSheet(), "The share window did not open after invoking Share.");
+			CloseShareSheet(fileName);
 
 			Assert.IsTrue(TestHelper.ElementExistsByName(fileName, 10000),
 				"Files crashed or stopped responding after invoking Share.");
@@ -63,10 +62,9 @@ namespace Files.InteractionTests.Tests
 
 			var fileName = $"Share {DateTime.UtcNow:yyyyMMddHHmmssfff}.txt";
 
-			TestHelper.InvokeButtonById("InnerNavigationToolbarNewButton");
-			TestHelper.InvokeButtonById("File");
+			TestHelper.InvokeNewItem("File");
 			TestHelper.SetTextById("CreateItemDialogNameTextBox", fileName);
-			TestHelper.InvokeDialogPrimaryButton("Create");
+			TestHelper.InvokeDialogPrimaryButton(TestHelper.Label("Create"));
 
 			// Wait for the dialog to fully close before touching the new item (its name matches the text box)
 			TestHelper.WaitUntilElementGoneById("CreateItemDialogNameTextBox");
@@ -75,38 +73,31 @@ namespace Files.InteractionTests.Tests
 			return fileName;
 		}
 
-		private const uint WM_CLOSE = 0x0010;
-
-		private const string FilesWindowClass = "WinUIDesktopWin32WindowClass";
-
-		// The share sheet is out-of-process, so it can't be seen via the app's UIA session; instead it's
-		// detected as the foreground window (any window other than Files) and dismissed with WM_CLOSE.
-		private static bool TryCloseShareSheet()
+		private static void CloseShareSheet(string fileName)
 		{
-			HWND shareSheet = default;
-			var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-			while (DateTime.UtcNow < deadline)
+			// The share sheet runs outside Files. Verify the selected file before closing it.
+			var automation = SessionManager.Session.Automation;
+			var sheet = Retry.WhileNull(() =>
 			{
-				var foreground = PInvoke.GetForegroundWindow();
-				var classNameBuffer = new char[256];
-				int classNameLength = PInvoke.GetClassName(foreground, classNameBuffer);
+				var hwnd = PInvoke.GetForegroundWindow();
+				if (hwnd.IsNull)
+					return null;
 
-				if (!foreground.IsNull && classNameLength > 0 && new string(classNameBuffer, 0, classNameLength) != FilesWindowClass)
-				{
-					shareSheet = foreground;
-					break;
-				}
+				var window = automation.FromHandle(hwnd);
+				if (window.Properties.ProcessId.Value == SessionManager.Session.Properties.ProcessId.Value)
+					return null;
 
-				Thread.Sleep(200);
-			}
+				var file = window.FindFirstDescendant(cf => cf.ByName(Path.GetFileNameWithoutExtension(fileName),
+					FlaUI.Core.Definitions.PropertyConditionFlags.MatchSubstring));
+				return file != null && hwnd == PInvoke.GetForegroundWindow() ? window : null;
+			}, TimeSpan.FromSeconds(10), throwOnTimeout: true, ignoreException: true,
+				timeoutMessage: $"Waiting for the share sheet for '{fileName}'.").Result;
 
-			if (shareSheet.IsNull)
-				return false;
-
-			// Let the sheet finish opening before dismissing it, otherwise WM_CLOSE cancels it mid-open
-			Thread.Sleep(700);
-			PInvoke.PostMessage(shareSheet, WM_CLOSE, default, default);
-			return true;
+			var handle = PInvoke.GetForegroundWindow();
+			Assert.AreEqual(sheet.Properties.NativeWindowHandle.Value, (nint)handle);
+			Assert.IsTrue(PInvoke.PostMessage(handle, PInvoke.WM_CLOSE, default, default));
+			Retry.WhileTrue(() => PInvoke.IsWindow(handle) && handle == PInvoke.GetForegroundWindow(),
+				TimeSpan.FromSeconds(10), throwOnTimeout: true, timeoutMessage: "Waiting for the share sheet to close.");
 		}
 	}
 }

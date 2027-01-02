@@ -1,11 +1,13 @@
 ﻿// Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
-using OpenQA.Selenium;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.Tools;
+using FlaUI.Core.WindowsAPI;
 using System;
+using System.Drawing;
 using System.IO;
-using System.Threading;
-using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace Files.InteractionTests.Tests
 {
@@ -30,7 +32,7 @@ namespace Files.InteractionTests.Tests
 				return;
 
 			// Leave the folder before deleting it so the file area is not left on a dead path
-			TestHelper.InvokeButtonById("Home");
+			TestHelper.InvokeButtonById(TestHelper.Label("Home"));
 
 			try
 			{
@@ -59,32 +61,32 @@ namespace Files.InteractionTests.Tests
 		[TestMethod]
 		public void TestWidgetContextMenus()
 		{
-			TestHelper.InvokeButtonById("Home");
+			TestHelper.InvokeButtonById(TestHelper.Label("Home"));
 			isInTestFolder = false;
 
 			// First card of the pinned widget (the topmost widget on the page)
 			var pinnedCard = TestHelper.GetFirstWidgetCard();
 			Assert.IsNotNull(pinnedCard, "No pinned-item card was found on the Home page.");
 			TestHelper.ContextClickElement(pinnedCard);
-			TestHelper.WaitForElementByName("Open in new tab");
+			TestHelper.WaitForElementByName(TestHelper.Label("OpenInNewTab"));
 			AxeHelper.AssertNoAccessibilityErrors();
 
 			// Expand every submenu the card menu offers
-			ExpandSubMenuIfPresent("Send to", () => TestHelper.ContextClickElement(pinnedCard), allowLeafFallback: true);
-			ExpandSubMenuIfPresent("Show more options", () => TestHelper.ContextClickElement(pinnedCard));
-			CloseMenu();
+			ExpandSubMenuIfPresent(TestHelper.Label("SendTo"), () => TestHelper.ContextClickElement(pinnedCard), allowLeafFallback: true);
+			ExpandSubMenuIfPresent(TestHelper.Label("ShowMoreOptions"), () => TestHelper.ContextClickElement(pinnedCard));
+			TestHelper.CloseMenu();
 
 			// Recycle Bin card (only present when pinned); its menu has no submenus to expand.
 			// Unlike the sidebar, the card menu is the generic pinned-item menu, so "Empty Recycle
 			// Bin" may not be offered - fall back to the generic menu marker.
-			var recycleBinCard = TestHelper.GetWidgetCardByName("Recycle Bin");
+			var recycleBinCard = TestHelper.GetWidgetCardByName(TestHelper.Label("RecycleBin"));
 			if (recycleBinCard is not null)
 			{
 				TestHelper.ContextClickElement(recycleBinCard);
-				if (!TestHelper.ElementExistsByName("Empty Recycle Bin", 2000))
-					TestHelper.WaitForElementByName("Open in new tab");
+				if (!TestHelper.ElementExistsByName(TestHelper.Label("EmptyRecycleBin"), 2000))
+					TestHelper.WaitForElementByName(TestHelper.Label("OpenInNewTab"));
 				AxeHelper.AssertNoAccessibilityErrors();
-				CloseMenu();
+				TestHelper.CloseMenu();
 			}
 
 			// Drive card, with its submenu expanded as well
@@ -92,10 +94,10 @@ namespace Files.InteractionTests.Tests
 			if (driveCard is not null)
 			{
 				TestHelper.ContextClickElement(driveCard);
-				TestHelper.WaitForElementByName("Open in new tab");
+				TestHelper.WaitForElementByName(TestHelper.Label("OpenInNewTab"));
 				AxeHelper.AssertNoAccessibilityErrors();
-				ExpandSubMenuIfPresent("Show more options", () => TestHelper.ContextClickElement(driveCard));
-				CloseMenu();
+				ExpandSubMenuIfPresent(TestHelper.Label("ShowMoreOptions"), () => TestHelper.ContextClickElement(driveCard));
+				TestHelper.CloseMenu();
 			}
 		}
 
@@ -107,23 +109,23 @@ namespace Files.InteractionTests.Tests
 		public void TestSidebarContextMenus()
 		{
 			// Pinned folder, with every submenu its menu offers expanded
-			TestHelper.ContextClickElementById("Desktop");
-			TestHelper.WaitForElementByName("Open in new tab");
+			TestHelper.ContextClickElementById(TestHelper.Label("Desktop"));
+			TestHelper.WaitForElementByName(TestHelper.Label("OpenInNewTab"));
 			AxeHelper.AssertNoAccessibilityErrors();
-			ExpandSubMenuIfPresent("Send to", () => TestHelper.ContextClickElementById("Desktop"), allowLeafFallback: true);
-			ExpandSubMenuIfPresent("Show more options", () => TestHelper.ContextClickElementById("Desktop"));
-			CloseMenu();
+			ExpandSubMenuIfPresent(TestHelper.Label("SendTo"), () => TestHelper.ContextClickElementById(TestHelper.Label("Desktop")), allowLeafFallback: true);
+			ExpandSubMenuIfPresent(TestHelper.Label("ShowMoreOptions"), () => TestHelper.ContextClickElementById(TestHelper.Label("Desktop")));
+			TestHelper.CloseMenu();
 
 			// Drive from the Drives section, with every submenu expanded
-			var driveItems = TestHelper.GetElementsOfTypeWithContent("ListItem", "(C:)");
+			var driveItems = TestHelper.GetElementsOfTypeWithContent(ControlType.ListItem, "(C:)");
 			if (driveItems.Count > 0)
 			{
 				var driveItem = driveItems[0];
 				TestHelper.ContextClickElement(driveItem);
-				TestHelper.WaitForElementByName("Open in new tab");
+				TestHelper.WaitForElementByName(TestHelper.Label("OpenInNewTab"));
 				AxeHelper.AssertNoAccessibilityErrors();
-				ExpandSubMenuIfPresent("Show more options", () => TestHelper.ContextClickElement(driveItem));
-				CloseMenu();
+				ExpandSubMenuIfPresent(TestHelper.Label("ShowMoreOptions"), () => TestHelper.ContextClickElement(driveItem));
+				TestHelper.CloseMenu();
 			}
 		}
 
@@ -146,28 +148,24 @@ namespace Files.InteractionTests.Tests
 
 			// Core commands must be present. Cut/Copy/Rename/Delete/Properties render as the primary
 			// icon-button row, so finding them by name also guards their accessible names.
-			foreach (var commandName in new[] { "Open", "Cut", "Copy", "Rename", "Delete", "Properties", "Show more options" })
-			{
-				TestHelper.WaitForElementByName(commandName);
-			}
+			foreach (var key in new[] { "Open", "Cut", "Copy", "Rename", "Delete", "Properties", "ShowMoreOptions" })
+				TestHelper.WaitForElementByName(TestHelper.Label(key));
 
 			// Check for accessibility issues while the menu is open
 			AxeHelper.AssertNoAccessibilityErrors();
 
 			// Expanding Show more options must reveal its items (built-in overflow commands plus
 			// whatever shell extensions loaded)
-			AssertSubMenuLoadsItems("Show more options", () => TestHelper.ContextClickElementByName(folderName));
+			AssertSubMenuLoadsItems(TestHelper.Label("ShowMoreOptions"), () => TestHelper.ContextClickElementByName(folderName));
 
 			// Close the menu
-			TestHelper.SendEscKey();
-			Thread.Sleep(200);
+			TestHelper.CloseMenu();
 
 			// Keyboard invocation: Shift+F10 on the selected item must open the same menu
 			TestHelper.InvokeButtonByName(folderName);
-			TestHelper.SendKeyCombination(VIRTUAL_KEY.VK_SHIFT, VIRTUAL_KEY.VK_F10);
-			TestHelper.WaitForElementByName("Open");
-			TestHelper.SendEscKey();
-			Thread.Sleep(200);
+			Keyboard.TypeSimultaneously(VirtualKeyShort.SHIFT, VirtualKeyShort.F10);
+			TestHelper.WaitForElementByName(TestHelper.Label("Open"));
+			TestHelper.CloseMenu();
 		}
 
 		/// <summary>
@@ -183,17 +181,14 @@ namespace Files.InteractionTests.Tests
 
 			// Right-click the image and verify the image-only commands appear
 			TestHelper.ContextClickElementByName(fileName);
-			foreach (var commandName in new[] { "Set as", "Rotate left", "Rotate right" })
-			{
-				TestHelper.WaitForElementByName(commandName);
-			}
+			foreach (var key in new[] { "BaseLayoutItemContextFlyoutSetAsText", "RotateLeft", "RotateRight" })
+				TestHelper.WaitForElementByName(TestHelper.Label(key));
 
 			// The Set as submenu must expand and offer its targets
-			AssertSubMenuLoadsItems("Set as", () => TestHelper.ContextClickElementByName(fileName));
+			AssertSubMenuLoadsItems(TestHelper.Label("BaseLayoutItemContextFlyoutSetAsText"), () => TestHelper.ContextClickElementByName(fileName));
 
 			AxeHelper.AssertNoAccessibilityErrors();
-			TestHelper.SendEscKey();
-			Thread.Sleep(200);
+			TestHelper.CloseMenu();
 		}
 
 		/// <summary>
@@ -211,17 +206,16 @@ namespace Files.InteractionTests.Tests
 
 			// Right-click the file and wait for the menu
 			TestHelper.ContextClickElementByName(fileName);
-			TestHelper.WaitForElementByName("Open with");
+			TestHelper.WaitForElementByName(TestHelper.Label("OpenWith"));
 
 			// Expanding Open with must reveal at least one loaded app entry
-			AssertSubMenuLoadsItems("Open with", () => TestHelper.ContextClickElementByName(fileName), allowLeafFallback: true);
+			AssertSubMenuLoadsItems(TestHelper.Label("OpenWith"), () => TestHelper.ContextClickElementByName(fileName), allowLeafFallback: true);
 
 			// Expanding Send to must reveal at least one loaded target entry
-			AssertSubMenuLoadsItems("Send to", () => TestHelper.ContextClickElementByName(fileName), allowLeafFallback: true);
+			AssertSubMenuLoadsItems(TestHelper.Label("SendTo"), () => TestHelper.ContextClickElementByName(fileName), allowLeafFallback: true);
 
 			// Close the menu
-			TestHelper.SendEscKey();
-			Thread.Sleep(200);
+			TestHelper.CloseMenu();
 		}
 
 		/// <summary>
@@ -241,27 +235,25 @@ namespace Files.InteractionTests.Tests
 			// Downward open: right-click the item near the top of the list. The buttons are looked up
 			// by automation id - a name lookup can land on the toolbar's identically-named buttons.
 			var item = TestHelper.GetElementByName(folderName);
-			var itemClickY = item.Location.Y + item.Size.Height / 2;
+			var itemClickY = item.BoundingRectangle.Center().Y;
 			TestHelper.ContextClickElement(item);
-			TestHelper.WaitForElementByName("Open");
-			var cutButton = TestHelper.GetElementById("ContextMenuPrimaryButton_Cut");
-			var cutCenterY = cutButton.Location.Y + cutButton.Size.Height / 2;
+			TestHelper.WaitForElementByName(TestHelper.Label("Open"));
+			var cutButton = TestHelper.GetElementById("ContextMenuPrimaryButton_" + TestHelper.Label("Cut"));
+			var cutCenterY = cutButton.BoundingRectangle.Center().Y;
 			Assert.IsTrue(Math.Abs(cutCenterY - itemClickY) <= maxDistance,
 				$"Item menu: primary row is {Math.Abs(cutCenterY - itemClickY)}px from the click point (max {maxDistance}px).");
-			CloseMenu();
+			TestHelper.CloseMenu();
 
 			// Upward open: right-click empty space near the bottom of the window - the menu flips
 			// above the pointer there, so the row must sit at its bottom, still near the pointer
-			var windowRect = SessionManager.Session.Manage().Window;
-			var bottomClickY = windowRect.Position.Y + windowRect.Size.Height - 120;
-			var itemCenterY = item.Location.Y + item.Size.Height / 2;
-			TestHelper.ContextClickElement(item, item.Size.Width / 2, item.Size.Height / 2 + bottomClickY - itemCenterY);
-			TestHelper.WaitForElementByName("Layout");
-			var propertiesButton = TestHelper.GetElementById("ContextMenuPrimaryButton_Properties");
-			var propertiesCenterY = propertiesButton.Location.Y + propertiesButton.Size.Height / 2;
+			var bottomClickY = SessionManager.Session.BoundingRectangle.Bottom - 120;
+			Mouse.Click(new Point(item.BoundingRectangle.Center().X, bottomClickY), MouseButton.Right);
+			TestHelper.WaitForElementByName(TestHelper.Label("Layout"));
+			var propertiesButton = TestHelper.GetElementById("ContextMenuPrimaryButton_" + TestHelper.Label("Properties"));
+			var propertiesCenterY = propertiesButton.BoundingRectangle.Center().Y;
 			Assert.IsTrue(Math.Abs(propertiesCenterY - bottomClickY) <= maxDistance,
 				$"Background menu: primary row is {Math.Abs(propertiesCenterY - bottomClickY)}px from the click point (max {maxDistance}px).");
-			CloseMenu();
+			TestHelper.CloseMenu();
 		}
 
 		/// <summary>
@@ -281,19 +273,19 @@ namespace Files.InteractionTests.Tests
 
 			// Open the item's context menu
 			TestHelper.ContextClickElementByName(folderName);
-			TestHelper.WaitForElementByName("Open");
+			TestHelper.WaitForElementByName(TestHelper.Label("Open"));
 
 			// Press the Rename accelerator (F2) while the menu is open
-			TestHelper.SendKeyCombination(VIRTUAL_KEY.VK_F2);
+			Keyboard.Type(VirtualKeyShort.F2);
 
 			// The command ran (inline rename started) and the menu is gone
-			var renameBox = TestHelper.GetElementById("ItemNameTextBox");
-			Assert.IsFalse(TestHelper.ElementExistsByName("Open", 500),
+			TestHelper.GetElementById("ItemNameTextBox");
+			Assert.IsFalse(TestHelper.ElementExistsByName(TestHelper.Label("Open"), 500),
 				"The context menu is still open after invoking a primary command's accelerator.");
 
 			// Cancel rename so the folder keeps its name for the shared-folder cleanup
-			renameBox.SendKeys(Keys.Escape);
-			Thread.Sleep(150);
+			TestHelper.SendEscKey();
+			TestHelper.WaitUntilElementGoneById("ItemNameTextBox");
 		}
 
 		/// <summary>
@@ -307,7 +299,6 @@ namespace Files.InteractionTests.Tests
 
 			Directory.CreateDirectory(testFolderPath);
 			TestHelper.NavigateToPath(testFolderPath);
-			Thread.Sleep(300);
 			isInTestFolder = true;
 		}
 
@@ -320,7 +311,7 @@ namespace Files.InteractionTests.Tests
 		/// </summary>
 		private static void AssertSubMenuLoadsItems(string subMenuName, Action reopenMenu = null, bool allowLeafFallback = false)
 		{
-			var baseline = TestHelper.GetElementsOfType("MenuItem").Count;
+			var baseline = TestHelper.GetElementsOfType(ControlType.MenuItem).Count;
 			var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
 			var loaded = false;
 
@@ -340,21 +331,21 @@ namespace Files.InteractionTests.Tests
 				// Only click while collapsed; clicking an already-expanded submenu collapses it again
 				if (!TestHelper.IsMenuItemExpanded(subMenuName))
 					TestHelper.InvokeButtonByName(subMenuName);
-				Thread.Sleep(400);
-
-				if (TestHelper.GetElementsOfType("MenuItem").Count > baseline)
+				if (Retry.WhileFalse(() => TestHelper.GetElementsOfType(ControlType.MenuItem).Count > baseline,
+					TimeSpan.FromSeconds(2), throwOnTimeout: false, ignoreException: true).Success)
 				{
 					loaded = true;
 					break;
 				}
 			}
 
-			// Collapse the submenu (Esc closes only the innermost open flyout)
-			TestHelper.SendEscKey();
-			Thread.Sleep(150);
-
 			if (!loaded)
 				Assert.Fail($"The '{subMenuName}' submenu did not load any items. Visible menu items: {TestHelper.DescribeVisibleMenuItems()}");
+
+			TestHelper.SendEscKey();
+			Retry.WhileTrue(() => TestHelper.GetElementsOfType(ControlType.MenuItem).Count > baseline,
+				TimeSpan.FromSeconds(5), throwOnTimeout: true, ignoreException: true,
+				timeoutMessage: $"Waiting for '{subMenuName}' to collapse.");
 		}
 
 		/// <summary>
@@ -368,26 +359,14 @@ namespace Files.InteractionTests.Tests
 		}
 
 		/// <summary>
-		/// Fully closes an open context menu (a first Esc may only close an open submenu).
-		/// </summary>
-		private static void CloseMenu()
-		{
-			TestHelper.SendEscKey();
-			Thread.Sleep(120);
-			TestHelper.SendEscKey();
-			Thread.Sleep(180);
-		}
-
-		/// <summary>
 		/// Creates an item via the toolbar's New flyout ("InnerNavigationToolbarNewFolderButton"
 		/// for folders, "File" for files) and waits until it appears in the file area.
 		/// </summary>
 		private static void CreateItemFromNewFlyout(string flyoutItemId, string itemName)
 		{
-			TestHelper.InvokeButtonById("InnerNavigationToolbarNewButton");
-			TestHelper.InvokeButtonById(flyoutItemId);
+			TestHelper.InvokeNewItem(flyoutItemId);
 			TestHelper.SetTextById("CreateItemDialogNameTextBox", itemName);
-			TestHelper.InvokeDialogPrimaryButton("Create");
+			TestHelper.InvokeDialogPrimaryButton(TestHelper.Label("Create"));
 
 			// Wait for the dialog to fully close before touching the new item - its name matches
 			// the dialog's text box, and clicks through the fading dialog are not interactable

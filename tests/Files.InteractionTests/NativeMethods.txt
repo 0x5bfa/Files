@@ -1,4 +1,4 @@
 GetForegroundWindow
-GetClassName
 PostMessage
-VIRTUAL_KEY
+WM_CLOSE
+IsWindow

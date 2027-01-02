@@ -42,21 +42,25 @@ When completing a pull request, we will generally squash your changes into a sin
 let us know if your pull request needs to be merged as separate commits.
 
 ## Running interaction tests (optional)
-The tests drive the app through [Appium](https://appium.io), which automates it using WinAppDriver.
-Install WinAppDriver, and Node.js to run Appium on:
-```powershell
-winget install Microsoft.WindowsApplicationDriver
-winget install OpenJS.NodeJS
-```
-Then install Appium and the Windows driver it automates through:
-```powershell
-npm install --global appium
-appium driver install --source=npm appium-windows-driver
-```
-The tests launch Appium themselves when it is not already running, so keep it on your `PATH`.
+The interaction tests use [FlaUI](https://github.com/FlaUI/FlaUI) with UIA3 and Axe.Windows.
+Install [WinApp CLI](https://github.com/microsoft/winappCli) (CI uses v0.8.0), enable Developer Mode,
+and run the following in Developer PowerShell from the repository root. Use an unlocked desktop and close Files - Dev first.
+The tests default to English. For another Files display language, add the corresponding resource folder
+to the test build command, for example `-p:FilesTestLanguage=ja-JP` for Japanese.
+Registration replaces the current FilesDev development layout.
+The tests use the mouse, keyboard and clipboard, so do not interact with the desktop during the run.
 
-Finally, you will need to run the Files.Package at least once to have the debug version be registered on your machine.
-Once you have the debug version registered, you can run the tests from the test explorer in Visual Studio.
+```powershell
+$result = winapp run src/Files.App/Files.App.csproj --configuration Release --arch x64 --no-launch --json
+if ($LASTEXITCODE) { throw ($result -join "`n") }
+$env:FILES_TEST_AUMID = ($result | ConvertFrom-Json).AUMID
+msbuild -restore tests/Files.InteractionTests/Files.InteractionTests.csproj -p:Configuration=Release -p:Platform=x64 -v:quiet -clp:ErrorsOnly
+if ($LASTEXITCODE) { throw "Interaction test build failed." }
+dotnet test --test-modules "**/Files.InteractionTests.dll" --root-directory tests/Files.InteractionTests/bin/x64/Release
+```
+
+WinApp CLI registers a development layout. These tests do not verify installation of the signed MSIX bundle.
+For Test Explorer, start Visual Studio from the shell with `FILES_TEST_AUMID` set.
 
 ## Review Process
 After submitting a pull request, members of the Files team will review your code. Any member of the community may

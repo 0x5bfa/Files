@@ -1,10 +1,10 @@
 ﻿// Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
+using FlaUI.Core.Tools;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Threading;
 
 namespace Files.InteractionTests.Tests
 {
@@ -21,7 +21,7 @@ namespace Files.InteractionTests.Tests
 				return;
 
 			// Leave the folder before deleting it so the file area is not left on a dead path
-			TestHelper.InvokeButtonById("Home");
+			TestHelper.InvokeButtonById(TestHelper.Label("Home"));
 
 			try
 			{
@@ -77,16 +77,17 @@ namespace Files.InteractionTests.Tests
 			TestHelper.NavigateToPath(testFolderPath);
 
 			// Compress: right-click the folder and pick Compress → Create <name>.<extension>
-			InvokeItemContextMenuCommand(sourceFolderName, "Compress", $"Create {archiveName}");
+			InvokeItemContextMenuCommand(sourceFolderName, TestHelper.Label("Compress"), string.Format(TestHelper.Label("CreateNamedArchive"), archiveName));
 
 			// The archive lands on disk and shows up in the file area once compression completes
-			WaitForCondition(() => File.Exists(archivePath), $"the archive '{archiveName}' to be created");
+			Retry.WhileFalse(() => File.Exists(archivePath), TimeSpan.FromSeconds(30),
+				throwOnTimeout: true, timeoutMessage: $"Waiting for archive '{archiveName}' to be created.");
 			TestHelper.WaitForElementByName(archiveName);
 
 			// Extract: right-click the archive and pick Extract → Extract here. The originals
 			// stay inside the source subfolder, so the extracted files at the folder root are
 			// unambiguously the archive's content.
-			InvokeItemContextMenuCommand(archiveName, "Extract", "Extract here");
+			InvokeItemContextMenuCommand(archiveName, TestHelper.Label("Extract"), TestHelper.Label("ExtractHere"));
 
 			// A single compressed folder is stored as entries relative to the folder itself, so
 			// "Extract here" lands the files directly in the current folder
@@ -118,6 +119,7 @@ namespace Files.InteractionTests.Tests
 				// Reopen the menu when something (e.g. an async refresh) dismissed it
 				if (!TestHelper.ElementExistsByName(subMenuName, 1500))
 				{
+					TestHelper.CloseMenu();
 					TestHelper.ContextClickElementByName(itemName);
 					continue;
 				}
@@ -133,8 +135,7 @@ namespace Files.InteractionTests.Tests
 				}
 
 				// The menu likely got dismissed; close any leftover state and retry
-				TestHelper.SendEscKey();
-				Thread.Sleep(200);
+				TestHelper.CloseMenu();
 			}
 		}
 
@@ -143,39 +144,16 @@ namespace Files.InteractionTests.Tests
 		/// write handle is closed, so both the missing file and the sharing violation are retried.
 		/// </summary>
 		private static string ReadWhenAvailable(string path)
-		{
-			var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-
-			while (true)
+			=> Retry.WhileNull(() =>
 			{
 				try
 				{
 					return File.ReadAllText(path);
 				}
-				catch (IOException) when (DateTime.UtcNow < deadline)
+				catch (IOException)
 				{
-					Thread.Sleep(300);
+					return null;
 				}
-			}
-		}
-
-		/// <summary>
-		/// Waits until the given disk-state condition holds; archive operations run in the
-		/// background, so their completion is only observable through the file system.
-		/// </summary>
-		private static void WaitForCondition(Func<bool> condition, string description)
-		{
-			var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-
-			while (DateTime.UtcNow < deadline)
-			{
-				if (condition())
-					return;
-
-				Thread.Sleep(300);
-			}
-
-			Assert.Fail($"Timed out waiting for {description}.");
-		}
+			}, TimeSpan.FromSeconds(30), throwOnTimeout: true, timeoutMessage: $"Waiting to read '{path}'.").Result;
 	}
 }

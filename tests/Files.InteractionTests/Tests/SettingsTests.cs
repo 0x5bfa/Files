@@ -40,7 +40,6 @@ namespace Files.InteractionTests.Tests
 			//		try
 			//		{
 			//			Console.WriteLine("Invoking button:" + item);
-			//			Thread.Sleep(3000);
 			//			TestHelper.InvokeButtonById(item);
 			//			i = 1000;
 			//		}

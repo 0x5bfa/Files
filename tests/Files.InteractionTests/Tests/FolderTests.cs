@@ -1,9 +1,11 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using OpenQA.Selenium;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.Tools;
+using FlaUI.Core.WindowsAPI;
 using System;
-using System.Threading;
 
 namespace Files.InteractionTests.Tests
 {
@@ -14,7 +16,7 @@ namespace Files.InteractionTests.Tests
 		public void Cleanup()
 		{
 			// Navigate back home
-			TestHelper.InvokeButtonById("Home");
+			TestHelper.InvokeButtonById(TestHelper.Label("Home"));
 		}
 
 		[TestMethod]
@@ -42,9 +44,6 @@ namespace Files.InteractionTests.Tests
 		{
 			// Navigate to the test data folder; all items this test creates live there
 			TestHelper.NavigateToPath(TestHelper.TestDataRootPath);
-
-			// Wait for the folder to settle
-			Thread.Sleep(300);
 		}
 
 
@@ -54,10 +53,7 @@ namespace Files.InteractionTests.Tests
 		private void CreateFolderTest(string folderName)
 		{
 			// Click the "New" button on the toolbar; the flyout item finder retries until it loads
-			TestHelper.InvokeButtonById("InnerNavigationToolbarNewButton");
-
-			// Click the "Folder" item from the menu flyout
-			TestHelper.InvokeButtonById("InnerNavigationToolbarNewFolderButton");
+			TestHelper.InvokeNewItem("InnerNavigationToolbarNewFolderButton");
 
 			// Type the folder name into the dialog text box; this also waits for the dialog to open
 			TestHelper.SetTextById("CreateItemDialogNameTextBox", folderName);
@@ -66,7 +62,7 @@ namespace Files.InteractionTests.Tests
 			AxeHelper.AssertNoAccessibilityErrors();
 
 			// Click the "Create" button to confirm and wait for the dialog to close
-			TestHelper.InvokeDialogPrimaryButton("Create");
+			TestHelper.InvokeDialogPrimaryButton(TestHelper.Label("Create"));
 			TestHelper.WaitUntilElementGoneById("CreateItemDialogNameTextBox");
 
 			// Verify the folder shows up in the file area without clicking it,
@@ -86,15 +82,12 @@ namespace Files.InteractionTests.Tests
 			// Select the folder to avoid invoking Rename with a stale selection.
 			TestHelper.InvokeButtonByName(currentFolderName);
 
-			// Wait for the toolbar commands to enable for the new selection
-			Thread.Sleep(500);
-
 			// Click the "Rename" button on the toolbar
 			TestHelper.InvokeButtonById("InnerNavigationToolbarRenameButton");
 
 			// Type the new name into the inline text box and commit with Enter
-			var renameBox = TestHelper.SetTextById("ItemNameTextBox", renamedFolderName);
-			renameBox.SendKeys(Keys.Enter);
+			TestHelper.SetTextById("ItemNameTextBox", renamedFolderName);
+			Keyboard.Type(VirtualKeyShort.RETURN);
 
 			// Verify the rename completed; this also re-selects the folder for the next step
 			TestHelper.InvokeButtonByName(renamedFolderName);
@@ -105,23 +98,15 @@ namespace Files.InteractionTests.Tests
 		/// </summary>
 		private void CopyPasteFolderTest(string folderName)
 		{
-			// Click the "copy" button on the toolbar and give the clipboard a moment to settle
+			// Click the "copy" button on the toolbar
 			TestHelper.InvokeButtonById("InnerNavigationToolbarCopyButton");
-			Thread.Sleep(300);
-
-			// Click the "paste" button on the toolbar
 			TestHelper.InvokeButtonById("InnerNavigationToolbarPasteButton");
 
 			// Wait for the pasted duplicate: a second item whose name contains the folder name
 			// (the duplicate gets a localizable suffix, so the exact name is not predictable)
-			var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
-			while (TestHelper.GetElementsOfTypeWithContent("ListItem", folderName).Count < 2)
-			{
-				if (DateTime.UtcNow > deadline)
-					Assert.Fail($"The pasted copy of '{folderName}' did not appear.");
-
-				Thread.Sleep(300);
-			}
+			Retry.WhileFalse(() => TestHelper.GetElementsOfTypeWithContent(ControlType.ListItem, folderName).Count >= 2,
+				TimeSpan.FromSeconds(20), throwOnTimeout: true, ignoreException: true,
+				timeoutMessage: $"The pasted copy of '{folderName}' did not appear.");
 		}
 
 		/// <summary>
@@ -133,14 +118,13 @@ namespace Files.InteractionTests.Tests
 			TestHelper.InvokeButtonByName(renamedFolderName);
 			TestHelper.InvokeButtonById("InnerNavigationToolbarDeleteButton");
 
-			// Wait for prompt to show
-			Thread.Sleep(500);
+			TestHelper.GetElementById("PrimaryButton");
 
 			// Check for accessibility issues in the confirm delete prompt
 			AxeHelper.AssertNoAccessibilityErrors();
 
 			// Click the "Delete" button to confirm, then wait for the item to disappear
-			TestHelper.InvokeDialogPrimaryButton("Delete");
+			TestHelper.InvokeDialogPrimaryButton(TestHelper.Label("Delete"));
 			TestHelper.WaitUntilElementGoneByName(renamedFolderName);
 		}
 	}
